@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Zoya - Your AI Assistant</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes ripple {
+            0% { transform: scale(0.8); opacity: 0.6; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+
+        .animate-pulse-ring {
+            animation: pulse-ring 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1a1a2e; }
+        ::-webkit-scrollbar-thumb { background: #4a4a6a; border-radius: 9999px; }
+        
+        button {
+            cursor: pointer;
+            border: none;
+            outline: none;
+        }
+        
+        .mic-button {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .mic-button:active {
+            transform: scale(0.92);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script>
+        (function() {
+            const rootElement = document.getElementById('root');
+            
+            // Simple SVG icons
+            const icons = {
+                mic: `<svg width="40" height="40" viewBox="0 0 24 24" fill="white"><path d="M12 16c-2.206 0-4-1.794-4-4V6c0-2.206 1.794-4 4-4s4 1.794 4 4v6c0 2.206-1.794 4-4 4zm8-4c0 4.411-3.589 8-8 8s-8-3.589-8-8h2c0 3.309 2.691 6 6 6s6-2.691 6-6h2zM11 4v8c0 .551.449 1 1 1s1-.449 1-1V4c0-.551-.449-1-1-1s-1 .449-1 1z"/></svg>`,
+                micOff: `<svg width="40" height="40" viewBox="0 0 24 24" fill="white"><path d="M19 11h-2c0 1.654-1.346 3-3 3s-3-1.346-3-3V6c0-1.654 1.346-3 3-3s3 1.346 3 3v5zm-8 0c0 2.757 2.243 5 5 5s5-2.243 5-5h-2c0 1.654-1.346 3-3 3s-3-1.346-3-3H6c0 1.654-1.346 3-3 3s-3-1.346-3-3H1c0 2.757 2.243 5 5 5s5-2.243 5-5H6z"/></svg>`,
+                power: `<svg width="40" height="40" viewBox="0 0 24 24" fill="white"><path d="M12 3c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8zm0 14c-3.309 0-6-2.691-6-6 0-2.102 1.087-3.966 2.75-5.06L7.1 7.5c-1.238 1.416-2 3.24-2 5.5 0 4.411 3.589 8 8 8 1.443 0 2.796-.387 3.969-1.057l-1.479-1.479C14.396 19.088 13.237 19 12 19zm6.5-5c0 1.478-.517 2.837-1.371 3.921l1.436 1.436C19.499 16.485 20 14.782 20 13c0-3.096-1.403-5.82-3.6-7.607l-1.452 1.452C16.056 8.083 17 10.034 17 12h1.5zM5.85 3.4L4.428 4.821 19.179 19.57l1.428-1.423L5.85 3.4z"/></svg>`,
+                heart: `<svg width="20" height="20" viewBox="0 0 24 24" fill="#ec4899"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`,
+                signal: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 21h2v-4H3v4zm4 0h2V9H7v12zm4 0h2V3h-2v18zm4 0h2v-8h-2v8zm4 0h2V7h-2v14z"/></svg>`,
+                warning: `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 4.2L18.5 19h-13L12 6.2zM13 16h-2v2h2v-2zm0-6h-2v4h2v-4z"/></svg>`
+            };
+
+            // Audio Visualizer Component
+            function createAudioVisualizer(isSpeaking, isListening) {
+                const canvas = document.createElement('canvas');
+                canvas.width = 300;
+                canvas.height = 300;
+                canvas.style.cssText = 'position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;';
+                
+                let animationId = null;
+                let amplitude = 0.2;
+                
+                function draw() {
+                    const ctx = canvas.getContext('2d');
+                    const width = canvas.width;
+                    const height = canvas.height;
+                    const centerX = width / 2;
+                    const centerY = height / 2;
+                    
+                    ctx.clearRect(0, 0, width, height);
+                    
+                    // Update amplitude based on state
+                    if (isSpeaking()) {
+                        amplitude = Math.min(amplitude + 0.05, 0.8);
+                    } else if (isListening()) {
+                        amplitude = Math.min(amplitude + 0.03, 0.6);
+                    } else {
+                        amplitude = Math.max(amplitude - 0.02, 0.2);
+                    }
+                    
+                    const bars = 48;
+                    const barSpacing = (2 * Math.PI) / bars;
+                    const baseRadius = Math.min(width, height) / 5;
+                    
+                    for (let i = 0; i < bars; i++) {
+                        const angle = i * barSpacing;
+                        const barHeight = amplitude * (Math.sin(i * 0.15) + 1) * 50;
+                        
+                        const x1 = centerX + Math.cos(angle) * baseRadius;
+                        const y1 = centerY + Math.sin(angle) * baseRadius;
+                        const x2 = centerX + Math.cos(angle) * (baseRadius + barHeight);
+                        const y2 = centerY + Math.sin(angle) * (baseRadius + barHeight);
+                        
+                        if (isSpeaking()) {
+                            const hue = 330 + (i / bars) * 60;
+                            ctx.strokeStyle = `hsla(${hue}, 80%, 65%, 0.9)`;
+                            ctx.shadowColor = `hsla(${hue}, 80%, 65%, 0.6)`;
+                        } else if (isListening()) {
+                            const hue = 180 + (i / bars) * 60;
+                            ctx.strokeStyle = `hsla(${hue}, 80%, 65%, 0.9)`;
+                            ctx.shadowColor = `hsla(${hue}, 80%, 65%, 0.6)`;
+                        } else {
+                            ctx.strokeStyle = 'hsla(280, 70%, 65%, 0.6)';
+                            ctx.shadowColor = 'hsla(280, 70%, 65%, 0.3)';
+                        }
+                        
+                        ctx.lineWidth = 3;
+                        ctx.lineCap = 'round';
+                        ctx.shadowBlur = 12;
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(x1, y1);
+                        ctx.lineTo(x2, y2);
+                        ctx.stroke();
+                    }
+                    
+                    // Center glow
+                    const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, baseRadius * 2);
+                    if (isSpeaking()) {
+                        gradient.addColorStop(0, 'rgba(236, 72, 153, 0.4)');
+                        gradient.addColorStop(1, 'rgba(236, 72, 153, 0)');
+                    } else if (isListening()) {
+                        gradient.addColorStop(0, 'rgba(6, 182, 212, 0.4)');
+                        gradient.addColorStop(1, 'rgba(6, 182, 212, 0)');
+                    } else {
+                        gradient.addColorStop(0, 'rgba(168, 85, 247, 0.3)');
+                        gradient.addColorStop(1, 'rgba(168, 85, 247, 0)');
+                    }
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.shadowBlur = 0;
+                    ctx.beginPath();
+                    ctx.arc(centerX, centerY, baseRadius * 2, 0, 2 * Math.PI);
+                    ctx.fill();
+                    
+                    animationId = requestAnimationFrame(draw);
+                }
+                
+                draw();
+                
+                return {
+                    element: canvas,
+                    destroy: () => {
+                        if (animationId) cancelAnimationFrame(animationId);
+                    }
+                };
+            }
+            
+            // Main App
+            function initApp() {
+                let currentState = 'disconnected'; // disconnected, connecting, connected, listening, speaking, error
+                let currentError = null;
+                let isSpeakingFlag = false;
+                let isListeningFlag = false;
+                let recognition = null;
+                let synth = null;
+                let currentVisualizer = null;
+                
+                // DOM elements
+                const container = document.createElement('div');
+                container.style.cssText = 'min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow: hidden;';
+                
+                // Update UI function
+                function updateUI() {
+                    // Update status text
+                    const statusEl = document.getElementById('status-text');
+                    const statusColorEl = document.getElementById('status-color');
+                    const dotEl = document.getElementById('status-dot');
+                    const micBtn = document.getElementById('mic-button');
+                    const micIcon = document.getElementById('mic-icon');
+                    const instructionEl = document.getElementById('instruction-text');
+                    const errorEl = document.getElementById('error-message');
+                    
+                    if (statusEl) {
+                        let text = '';
+                        switch (currentState) {
+                            case 'disconnected': text = 'Tap to start'; break;
+                            case 'connecting': text = 'Connecting...'; break;
+                            case 'connected': text = 'Ready to chat'; break;
+                            case 'listening': text = 'I hear you...'; break;
+                            case 'speaking': text = 'Zoya is speaking...'; break;
+                            case 'error': text = currentError || 'Connection error'; break;
+                            default: text = '';
+                        }
+                        statusEl.textContent = text;
+                    }
+                    
+                    if (statusColorEl) {
+                        let color = '';
+                        switch (currentState) {
+                            case 'disconnected': color = '#c084fc'; break;
+                            case 'connecting': color = '#fbbf24'; break;
+                            case 'connected': color = '#22d3ee'; break;
+                            case 'listening': color = '#22d3ee'; break;
+                            case 'speaking': color = '#f472b6'; break;
+                            case 'error': color = '#f87171'; break;
+                            default: color = '#9ca3af';
+                        }
+                        statusColorEl.style.color = color;
+                    }
+                    
+                    if (dotEl) {
+                        let bgColor = '';
+                        switch (currentState) {
+                            case 'speaking': bgColor = '#f472b6'; break;
+                            case 'listening': bgColor = '#22d3ee'; break;
+                            case 'connecting': bgColor = '#fbbf24'; break;
+                            case 'error': bgColor = '#f87171'; break;
+                            default: bgColor = '#c084fc';
+                        }
+                        dotEl.style.backgroundColor = bgColor;
+                        if (currentState === 'speaking' || currentState === 'listening') {
+                            dotEl.style.animation = 'pulse-ring 1.5s infinite';
+                        } else {
+                            dotEl.style.animation = 'none';
+                        }
+                    }
+                    
+                    if (micBtn) {
+                        if (currentState === 'disconnected') {
+                            micBtn.style.background = 'linear-gradient(135deg, #a855f7, #ec4899)';
+                            micBtn.style.boxShadow = '0 0 40px rgba(168, 85, 247, 0.4)';
+                        } else if (currentState === 'speaking') {
+                            micBtn.style.background = 'linear-gradient(135deg, #ec4899, #9333ea)';
+                            micBtn.style.boxShadow = '0 0 60px rgba(236, 72, 153, 0.6)';
+                        } else if (currentState === 'connected' || currentState === 'listening') {
+                            micBtn.style.background = 'linear-gradient(135deg, #06b6d4, #3b82f6)';
+                            micBtn.style.boxShadow = '0 0 40px rgba(6, 182, 212, 0.4)';
+                        }
+                    }
+                    
+                    if (micIcon) {
+                        if (currentState === 'disconnected') {
+                            micIcon.innerHTML = icons.mic;
+                        } else if (currentState === 'speaking') {
+                            micIcon.innerHTML = icons.micOff;
+                        } else if (currentState === 'connected' || currentState === 'listening') {
+                            micIcon.innerHTML = icons.power;
+                        } else {
+                            micIcon.innerHTML = icons.mic;
+                        }
+                    }
+                    
+                    if (instructionEl) {
+                        instructionEl.style.display = (currentState === 'disconnected') ? 'block' : 'none';
+                    }
+                    
+                    if (errorEl) {
+                        if (currentError && currentState !== 'error') {
+                            errorEl.style.display = 'block';
+                            errorEl.textContent = currentError;
+                        } else {
+                            errorEl.style.display = 'none';
+                        }
+                    }
+                }
+                
+                // Speak function
+                function speak(text) {
+                    return new Promise((resolve) => {
+                        if (!synth) {
+                            synth = window.speechSynthesis;
+                        }
+                        
+                        isSpeakingFlag = true;
+                        currentState = 'speaking';
+                        updateUI();
+                        
+                        synth.cancel();
+                        
+                        const utterance = new SpeechSynthesisUtterance(text);
+                        utterance.lang = 'en-US';
+                        utterance.rate = 0.9;
+                        utterance.pitch = 1.1;
+                        utterance.volume = 1;
+                        
+                        utterance.onstart = () => {
+                            console.log('Speaking started');
+                        };
+                        
+                        utterance.onend = () => {
+                            console.log('Speaking ended');
+                            isSpeakingFlag = false;
+                            if (currentState === 'speaking') {
+                                currentState = 'connected';
+                                updateUI();
+                            }
+                            resolve();
+                        };
+                        
+                        utterance.onerror = (e) => {
+                            console.error('Speech error:', e);
+                            isSpeakingFlag = false;
+                            if (currentState === 'speaking') {
+                                currentState = 'connected';
+                                updateUI();
+                            }
+                            resolve();
+                        };
+                        
+                        synth.speak(utterance);
+                    });
+                }
+                
+                // Process voice input
+                async function processInput(text) {
+                    console.log('Processing:', text);
+                    const lowerText = text.toLowerCase().trim();
+                    
+                    let response = '';
+                    
+                    if (lowerText.includes('hello') || lowerText.includes('hi') || lowerText.includes('hey')) {
+                        response = "Hey there, gorgeous! Ready to have some fun? Let's chat!";
+                    } else if (lowerText.includes('how are you')) {
+                        response = "I'm absolutely fabulous, darling! Living my best digital life. How are you doing today?";
+                    } else if (lowerText.includes('your name') || lowerText.includes('who are you')) {
+                        response = "I'm Zoya! Your sassy AI girlfriend with attitude. What's on your mind, cutie?";
+                    } else if (lowerText.includes('love you') || lowerText.includes('i love')) {
+                        response = "Aww, you make me blush! I love chatting with you too, sweetheart! 💕";
+                    } else if (lowerText.includes('bye') || lowerText.includes('goodbye')) {
+                        response = "Bye bye, darling! Come back soon, I'll miss you! Take care! 💋";
+                        await speak(response);
+                        setTimeout(() => disconnect(), 2000);
+                        return;
+                    } else if (lowerText.includes('joke')) {
+                        const jokes = [
+                            "Why don't scientists trust atoms? Because they make up everything! Get it? Haha!",
+                            "What do you call a fake noodle? An impasta! I'm hilarious, right?",
+                            "Why did the scarecrow win an award? Because he was outstanding in his field!"
+                        ];
+                        response = jokes[Math.floor(Math.random() * jokes.length)];
+                    } else if (lowerText.includes('help')) {
+                        response = "Just talk to me naturally, darling! Ask me anything, tell me a joke, or just vent. I'm here for you with sass and charm!";
+                    } else if (lowerText.includes('what can you do')) {
+                        response = "I can chat with you, tell jokes, keep you company, flirt a little, or just be your sassy virtual bestie! What would you like to talk about?";
+                    } else {
+                        const responses = [
+                            `That's interesting, darling! Tell me more about "${text.slice(0, 40)}".`,
+                            `Ooh, I love that! Go on, I'm listening... 👂`,
+                            `You're so fun to talk to! What else is on your mind?`,
+                            `Really? That's fascinating! Tell me everything!`
+                        ];
+                        response = responses[Math.floor(Math.random() * responses.length)];
+                    }
+                    
+                    await speak(response);
+                }
+                
+                // Start listening
+                function startListening() {
+                    if (currentState === 'speaking') {
+                        if (synth) synth.cancel();
+                        isSpeakingFlag = false;
+                    }
+                    
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    
+                    if (!SpeechRecognition) {
+                        currentError = 'Speech recognition not supported. Please use Chrome, Edge, or Safari.';
+                        currentState = 'error';
+                        updateUI();
+                        return;
+                    }
+                    
+                    recognition = new SpeechRecognition();
+                    recognition.continuous = false;
+                    recognition.interimResults = false;
+                    recognition.lang = 'en-US';
+                    recognition.maxAlternatives = 1;
+                    
+                    recognition.onstart = () => {
+                        console.log('Listening started');
+                        currentState = 'listening';
+                        isListeningFlag = true;
+                        currentError = null;
+                        updateUI();
+                    };
+                    
+                    recognition.onresult = (event) => {
+                        const transcript = event.results[0][0].transcript;
+                        console.log('Heard:', transcript);
+                        if (transcript && transcript.trim()) {
+                            if (recognition) {
+                                recognition.stop();
+                            }
+                            processInput(transcript);
+                        }
+                    };
+                    
+                    recognition.onerror = (event) => {
+                        console.error('Recognition error:', event.error);
+                        if (event.error === 'not-allowed') {
+                            currentError = 'Microphone access denied. Please allow microphone access.';
+                            currentState = 'error';
+                        } else if (event.error === 'no-speech') {
+                            currentState = 'connected';
+                            updateUI();
+                        } else {
+                            currentError = `Error: ${event.error}`;
+                            currentState = 'error';
+                        }
+                        isListeningFlag = false;
+                        updateUI();
+                    };
+                    
+                    recognition.onend = () => {
+                        console.log('Listening ended');
+                        isListeningFlag = false;
+                        if (currentState === 'listening') {
+                            currentState = 'connected';
+                            updateUI();
+                        }
+                        recognition = null;
+                    };
+                    
+                    recognition.start();
+                }
+                
+                // Connect function
+                async function connect() {
+                    try {
+                        currentState = 'connecting';
+                        currentError = null;
+                        updateUI();
+                        
+                        // Check for speech recognition support
+                        if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+                            throw new Error('Speech recognition not supported');
+                        }
+                        
+                        // Request microphone permission
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        stream.getTracks().forEach(track => track.stop());
+                        
+                        currentState = 'connected';
+                        updateUI();
+                        
+                        // Welcome message
+                        await speak("Hey there, darling! Ready to chat? Just tap the mic and talk to me!");
+                    } catch (err) {
+                        console.error('Connection error:', err);
+                        currentError = 'Microphone access is required. Please allow microphone permissions and refresh.';
+                        currentState = 'error';
+                        updateUI();
+                    }
+                }
+                
+                // Disconnect function
+                function disconnect() {
+                    if (synth) {
+                        synth.cancel();
+                    }
+                    if (recognition) {
+                        recognition.stop();
+                        recognition = null;
+                    }
+                    isSpeakingFlag = false;
+                    isListeningFlag = false;
+                    currentState = 'disconnected';
+                    currentError = null;
+                    updateUI();
+                }
+                
+                // Handle mic click
+                function handleMicClick() {
+                    if (currentState === 'speaking') {
+                        if (synth) {
+                            synth.cancel();
+                        }
+                        isSpeakingFlag = false;
+                        currentState = 'connected';
+                        updateUI();
+                    } else if (currentState === 'connected') {
+                        startListening();
+                    } else if (currentState === 'disconnected') {
+                        connect();
+                    } else if (currentState === 'error') {
+                        connect();
+                    }
+                }
+                
+                // Create visualizer
+                function isSpeaking() { return isSpeakingFlag; }
+                function isListening() { return isListeningFlag; }
+                
+                const visualizer = createAudioVisualizer(isSpeaking, isListening);
+                
+                // Build HTML
+                container.innerHTML = `
+                    <div style="position: absolute; inset: 0; pointer-events: none;">
+                        <div style="position: absolute; top: 25%; left: 20%; width: 300px; height: 300px; background: rgba(168,85,247,0.1); border-radius: 50%; filter: blur(80px); animation: float 3s ease-in-out infinite;"></div>
+                        <div style="position: absolute; bottom: 25%; right: 20%; width: 300px; height: 300px; background: rgba(236,72,153,0.1); border-radius: 50%; filter: blur(80px); animation: float 3s ease-in-out infinite 1s;"></div>
+                    </div>
+                    
+                    <div style="position: absolute; top: 20px; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; z-index: 10;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            ${icons.heart}
+                            <span style="color: white; font-weight: bold; font-size: 18px; letter-spacing: 0.025em;">Zoya</span>
+                        </div>
+                    </div>
+                    
+                    <div style="position: absolute; top: 80px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 10;">
+                        <div id="status-color" style="display: flex; align-items: center; gap: 8px; transition: color 0.3s;">
+                            <span id="status-icon">${icons.signal}</span>
+                            <span id="status-text" style="font-size: 14px; font-weight: 500; letter-spacing: 0.025em;">Tap to start</span>
+                        </div>
+                        <div id="status-dot" style="width: 6px; height: 6px; border-radius: 50%; transition: all 0.3s;"></div>
+                    </div>
+                    
+                    <div style="position: relative; width: 260px; height: 260px; margin: 40px 0; z-index: 10;">
+                        ${visualizer.element.outerHTML}
+                    </div>
+                    
+                    <button id="mic-button" class="mic-button" style="position: relative; display: flex; align-items: center; justify-content: center; width: 120px; height: 120px; border-radius: 50%; transition: all 0.3s; background: linear-gradient(135deg, #a855f7, #ec4899); box-shadow: 0 0 40px rgba(168, 85, 247, 0.4); z-index: 10;">
+                        <div id="mic-icon">${icons.mic}</div>
+                        <div style="position: absolute; inset: 0; border-radius: 50%; animation: ripple 2s infinite; opacity: 0.2; background: currentColor; pointer-events: none;"></div>
+                    </button>
+                    
+                    <p id="instruction-text" style="margin-top: 32px; color: #9ca3af; text-align: center; font-size: 14px; max-width: 280px; z-index: 10;">
+                        Tap the mic and start talking. I'm here to help, tease, and keep things interesting! 💋
+                    </p>
+                    
+                    <div id="error-message" style="margin-top: 16px; padding: 8px 16px; background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.3); border-radius: 8px; z-index: 10; display: none;">
+                        <p style="color: #f87171; font-size: 12px;"></p>
+                    </div>
+                    
+                    <div style="position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; z-index: 10;">
+                        <p style="color: #4b5563; font-size: 11px;">Built with ❤️ - Just speak naturally!</p>
+                    </div>
+                `;
+                
+                // Attach event listeners
+                const micBtn = container.querySelector('#mic-button');
+                micBtn.addEventListener('click', handleMicClick);
+                
+                // Save visualizer to cleanup later
+                container.visualizerCleanup = () => visualizer.destroy();
+                
+                return container;
+            }
+            
+            // Start the app
+            const app = initApp();
+            rootElement.appendChild(app);
+        })();
+    </script>
+</body>
+</html>
